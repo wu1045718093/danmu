@@ -7,8 +7,8 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test test/core.test.js",
-    "dist": "electron-builder --win nsis",
-    "dist:mac": "electron-builder --mac dmg"
+    "dist": "electron-builder --win nsis --publish never",
+    "dist:mac": "electron-builder --mac dmg --publish never"
   },
   "build": {
     "appId": "local.xhs.danmuprinter",
@@ -22,7 +22,8 @@
     },
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "danmu-printer-setup-${version}.${ext}"
     },
     "mac": {
       "target": [
@@ -35,10 +36,12 @@
         }
       ],
       "category": "public.app-category.business",
-      "identity": "-"
+      "identity": "-",
+      "hardenedRuntime": false
     },
     "dmg": {
-      "title": "弹幕打单助手 ${version}"
+      "title": "弹幕打单助手 ${version}",
+      "artifactName": "danmu-printer-${version}-${arch}.${ext}"
     }
   },
   "devDependencies": {
