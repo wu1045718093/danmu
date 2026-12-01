@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:" />
+    <title>弹幕打单助手</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div class="app">
+      <nav class="sidebar">
+        <div class="logo">弹幕<br />打单</div>
+        <button class="nav active" data-page="print">
+          <svg viewBox="0 0 24 24"><path d="M7 9V3h10v6M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v7H7z" /></svg>
+          <span>扣数打印</span>
+        </button>
+        <button class="nav" data-page="template">
+          <svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" /></svg>
+          <span>打印模板</span>
+        </button>
+        <button class="nav" data-page="settings">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1" /></svg>
+          <span>系统设置</span>
+        </button>
+      </nav>
+
+      <div class="main">
+        <div class="titlebar"></div>
+
+        <!-- 扣数打印 -->
+        <section id="page-print" class="page">
+          <div class="cards">
+            <div class="card">
+              <div class="form">
+                <span class="lbl">直播间</span>
+                <div class="ctl">
+                  <select id="room-select"></select>
+                  <span id="live-status" class="state off">未连接</span>
+                  <a id="btn-add-room" class="link">添加</a>
+                  <a id="btn-manage-rooms" class="link">管理</a>
+                </div>
+                <span id="save-page-gap" class="hidden"></span>
+                <div id="save-page-row" class="ctl notice hidden">
+                  <span class="muted">直播窗口里的页面还没保存</span>
+                  <a id="btn-save-page" class="link">保存为直播间</a>
+                </div>
+                <span class="lbl">打印模板</span>
+                <div class="ctl">
+                  <select id="print-template"></select>
+                  <a id="btn-edit-template" class="link">设置模板</a>
+                </div>
+                <span class="lbl">打印机</span>
+                <div class="ctl">
+                  <select id="print-device"></select>
+                  <a id="btn-test-print" class="link">测试打印</a>
+                </div>
+                <span class="lbl">序号规则</span>
+                <div class="ctl col">
+                  <label><input type="radio" name="seq-mode" value="round" data-bind="seq.mode" /> 轮次序号 <span class="muted">（每一轮序号从 1 开始）</span></label>
+                  <label>
+                    <input type="radio" name="seq-mode" value="serial" data-bind="seq.mode" /> 流水序号
+                    <a id="btn-seq-rule" class="link">设置自动重置规则</a>
+                    <a id="btn-reset-seq" class="link">手动重置</a>
+                    <span class="muted">当前 #<span id="st-seq">0</span></span>
+                  </label>
+                </div>
+                <span></span>
+                <div class="ctl col">
+                  <button id="btn-toggle" class="primary big">开启自动打印</button>
+                  <span class="muted stats">网络数据 <b id="st-frames">0</b> · 网络弹幕 <b id="st-net">0</b> · 页面弹幕 <b id="st-dom">0</b>
+                    <a id="btn-show" class="link">显示直播窗口</a></span>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="tabs-mini">
+                <button class="tab-mini active" data-tab="claim">自定义</button>
+                <button class="tab-mini" data-tab="advanced">高级规则</button>
+              </div>
+              <div id="tab-claim" class="form">
+                <span class="lbl">数字范围</span>
+                <div class="ctl col">
+                  <label>
+                    <input type="radio" name="range-mode" value="range" data-bind="claim.range.mode" /> 区间
+                    <input type="number" class="num wide" min="0" data-bind="claim.range.min" />
+                    <input type="number" class="num wide" min="0" data-bind="claim.range.max" />
+                    <input type="checkbox" data-bind="claim.range.decimal" /> 包含小数
+                  </label>
+                  <label>
+                    <input type="radio" name="range-mode" value="list" data-bind="claim.range.mode" /> 指定
+                    <input type="text" class="grow" placeholder="填写数字，多个数字用逗号隔开" data-bind="claim.range.list" />
+                  </label>
+                </div>
+                <span class="lbl">扣数格式</span>
+                <div class="ctl formats">
+                  <label><input type="checkbox" data-bind="claim.formats.pure" /> 纯数字</label>
+                  <label><input type="checkbox" data-bind="claim.formats.symbol" /> 数字+符号</label>
+                  <label><input type="checkbox" data-bind="claim.formats.code" /> 3位字母+1位数字</label>
+                  <label><input type="checkbox" data-bind="claim.formats.contains" /> 包含数字</label>
+                  <label><input type="checkbox" data-bind="claim.formats.fourDigits" /> 4位数字</label>
+                  <label><input type="checkbox" data-bind="claim.formats.size" /> 数字+尺码 <a id="btn-sizes" class="link">设置尺码</a></label>
+                  <label class="span2"><input type="checkbox" data-bind="claim.formats.keyword" /> 数字+关键词 <a id="btn-keyword-help" class="link">关键词匹配规则</a></label>
+                </div>
+                <span></span>
+                <div class="ctl">
+                  <input type="text" class="grow" placeholder="填写关键词，多个关键词用逗号隔开" data-bind="claim.keywords" />
+                </div>
+              </div>
+              <div id="tab-advanced" class="hidden">
+                <p class="muted">扣数格式没匹配上时再按这些规则匹配；排除词命中后一律不打印。</p>
+                <div id="rules"></div>
+                <div class="ctl">
+                  <button id="btn-add-rule" class="small">+ 添加规则</button>
+                  <label><input type="checkbox" data-bind="ignoreCase" /> 忽略大小写和全角半角</label>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="form">
+                <span class="lbl">限量抢单</span>
+                <div class="ctl">
+                  <label><input type="checkbox" data-bind="round.limitEnabled" /> 只打前</label>
+                  <input type="number" class="num" min="1" data-bind="round.limitCount" />
+                  <span>个扣数的买家</span>
+                  <label class="link-like"><input type="checkbox" data-bind="round.single" /> 孤品模式</label>
+                </div>
+                <span class="lbl">快速过款</span>
+                <div class="ctl">
+                  <label><input type="checkbox" data-bind="round.quickEnabled" /> 开启后每过</label>
+                  <input type="number" class="num" min="5" data-bind="round.quickSeconds" />
+                  <span>秒，自动按原规则开始下一轮</span>
+                </div>
+                <span class="lbl">防多打</span>
+                <div class="ctl">
+                  <label><input type="checkbox" data-bind="antiDup.enabled" /> 同一个买家</label>
+                  <input type="number" class="num" min="1" data-bind="antiDup.seconds" />
+                  <span>秒内重复扣数不打单</span>
+                </div>
+              </div>
+              <div class="roundbox">
+                <div class="rb-head">
+                  <span>本轮扣数 · 第 <b id="rb-batch">1</b> 轮</span>
+                  <span class="rb-next" id="rb-next"></span>
+                  <button id="btn-next-round" class="small ghost-blue">下一轮</button>
+                </div>
+                <div class="rb-nums">
+                  <span><b id="rb-printed">0</b> 扣中</span>
+                  <span><b id="rb-limit">不限</b> 限量</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="list-head">
+            <h3>弹幕列表</h3>
+            <span class="muted">本次运行期间的弹幕，关闭软件后清空</span>
+            <form id="sim" class="sim">
+              <input id="sim-nick" type="text" placeholder="昵称" value="测试用户" />
+              <input id="sim-content" type="text" placeholder="模拟一条弹幕，例如：扣1" />
+              <button type="submit" class="small">模拟发送</button>
+            </form>
+          </div>
+          <div class="filters">
+            <div class="seg">
+              <button class="seg-btn active" data-seg="all">全部</button>
+              <button class="seg-btn" data-seg="hit">已扣中</button>
+              <button class="seg-btn" data-seg="miss">未扣中</button>
+            </div>
+            <span class="lbl">昵称：</span>
+            <input id="filter-nick" type="text" placeholder="搜索昵称" />
+            <button id="btn-query" class="primary small">查 询</button>
+            <button id="btn-filter-reset" class="small">重 置</button>
+            <span class="muted right">共 <span id="cnt-total">0</span> 条，扣中 <span id="cnt-hit">0</span> 条</span>
+            <button id="btn-clear" class="small">清空列表</button>
+          </div>
+          <div class="table-wrap">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th class="w-seq">序号</th>
+                  <th class="w-nick">昵称</th>
+                  <th>公屏内容</th>
+                  <th class="w-match">已匹配内容</th>
+                  <th class="w-batch">批次号</th>
+                  <th class="w-time">公屏时间</th>
+                  <th class="w-status">状态</th>
+                  <th class="w-op">操作</th>
+                </tr>
+              </thead>
+              <tbody id="rows"></tbody>
+            </table>
+            <div id="empty" class="empty">
+              <svg viewBox="0 0 48 40"><path d="M4 22l8-16h24l8 16v14H4zM4 22h12l2 5h12l2-5h12" /></svg>
+              <div>暂无数据</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 打印模板 -->
+        <section id="editor" class="page hidden">
+          <div class="crumb">
+            <span class="muted">打印模板</span> / <span>编辑</span>
+            <span class="crumb-right">
+              <select id="ed-tpl"></select>
+              <button id="ed-new" class="small">新建</button>
+              <button id="ed-copy" class="small">复制</button>
+              <button id="ed-del" class="small">删除</button>
+            </span>
+          </div>
+          <div class="ed-top">
+            <label>模板名称：<input id="ed-name" type="text" maxlength="40" /></label>
+            <label>模板类型：<select id="ed-preset"></select></label>
+            <label><input id="ed-w" type="number" min="20" max="300" step="1" /> ×
+              <input id="ed-h" type="number" min="0" max="500" step="1" /> mm</label>
+            <span class="ed-off">偏移矫正：
+              <span class="seg">
+                <button class="seg-btn" id="ed-ox-l">向左</button><button class="seg-btn" id="ed-ox-r">向右</button>
+              </span>
+              <input id="ed-ox" type="number" min="0" max="30" step="0.5" /> mm
+              <span class="seg">
+                <button class="seg-btn" id="ed-oy-u">向上</button><button class="seg-btn" id="ed-oy-d">向下</button>
+              </span>
+              <input id="ed-oy" type="number" min="0" max="30" step="0.5" /> mm
+            </span>
+          </div>
+          <div class="ed-body">
+            <div class="ed-fields" id="ed-fields"></div>
+            <div class="ed-stage">
+              <div class="ed-tools">
+                预览比例：
+                <button class="small zoom" data-zoom="1">1倍</button>
+                <button class="small zoom" data-zoom="2">2倍</button>
+                <button class="small zoom" data-zoom="3">3倍</button>
+                <button id="ed-reset" class="small primary">重置</button>
+              </div>
+              <div id="ed-canvas" class="ed-canvas"></div>
+              <p class="muted">拖动元素调整位置。高度填 0 表示连续纸，长度随内容自动调整；内容换行时下方元素会自动下移。</p>
+            </div>
+            <div class="ed-props">
+              <div class="ed-title" id="ed-props-title">未选中元素</div>
+              <div id="ed-props"></div>
+            </div>
+          </div>
+          <div class="ed-bottom">
+            <button id="ed-test">测试打印</button>
+            <button id="ed-mode">示例预览</button>
+            <button id="ed-save" class="primary">保存设置</button>
+          </div>
+        </section>
+
+        <!-- 系统设置 -->
+        <section id="page-settings" class="page hidden">
+          <div class="crumb"><span>系统设置</span></div>
+          <div class="settings-grid">
+            <div class="card">
+              <h4>打印</h4>
+              <label class="row"><input type="checkbox" data-bind="autoPrint" /> 扣中后自动打印（关闭后只记录不打印，可在列表里补打）</label>
+            </div>
+            <div class="card">
+              <h4>弹幕抓取</h4>
+              <label class="row">弹幕来源
+                <select data-bind="sourceMode">
+                  <option value="auto">自动（优先网络数据，取不到时读取页面）</option>
+                  <option value="net">只用网络数据</option>
+                  <option value="dom">只读取页面评论列表</option>
+                </select>
+              </label>
+              <p class="muted">页面读取默认自动识别。识别不准时可填写 CSS 选择器：</p>
+              <label class="row">评论条目 <input type="text" placeholder="例如 .comment-item" data-bind="domSelectors.item" /></label>
+              <label class="row">昵称 <input type="text" placeholder="例如 .nickname" data-bind="domSelectors.nickname" /></label>
+              <label class="row">内容 <input type="text" placeholder="例如 .content" data-bind="domSelectors.content" /></label>
+              <label class="row"><input type="checkbox" data-bind="debug" /> 记录调试日志（排查抓不到弹幕时使用）</label>
+              <button id="btn-open-log" class="small">打开日志位置</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <div id="modal" class="modal hidden">
+      <div class="modal-box">
+        <div class="modal-title" id="modal-title"></div>
+        <div class="modal-body" id="modal-body"></div>
+        <div class="modal-foot">
+          <button id="modal-cancel" class="hidden">取消</button>
+          <button id="modal-ok" class="primary">确定</button>
+        </div>
+      </div>
+    </div>
+    <div id="toast" class="toast hidden"></div>
+    <script src="template.js"></script>
+    <script src="editor.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
