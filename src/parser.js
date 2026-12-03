@@ -82,7 +82,9 @@ function extractXhs(text) {
   if (!isObj(frame) || typeof frame.v !== 'number' || typeof frame.t !== 'number') return null;
   const comments = [];
   const joins = [];
-  for (const item of frame.b?.d?.b || []) {
+  // Some frames carry an object here instead of a list.
+  const items = frame.b?.d?.b;
+  for (const item of Array.isArray(items) ? items : []) {
     let msg;
     let custom;
     try {

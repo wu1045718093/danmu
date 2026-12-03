@@ -293,7 +293,14 @@ function handleWsFrame(resp) {
   if (resp.opcode === 1) text = resp.payloadData;
   else if (resp.opcode === 2) text = decodeBinary(Buffer.from(resp.payloadData, 'base64'));
   debugLog(`ws op=${resp.opcode}`, text ?? resp.payloadData);
-  if (text) ingestText(text);
+  if (!text) return;
+  // Frames come from the 小红书 page; one unexpected layout must not stop capture mid-live.
+  try {
+    ingestText(text);
+  } catch (err) {
+    console.error('frame parse failed', err);
+    debugLog('frame error', `${err.stack}\n${text}`);
+  }
 }
 
 function attachDebugger(wc, onMessage) {

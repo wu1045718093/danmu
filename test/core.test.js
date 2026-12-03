@@ -117,6 +117,12 @@ test('小红书 frames: only text messages become comments', () => {
   assert.equal(extractXhsComments('not json'), null);
 });
 
+test('小红书 frames whose item list is not an array are ignored, not thrown on', () => {
+  for (const b of [{ d: { b: { d: 'x' } } }, { d: { b: 5 } }, { d: { b: 'abc' } }, { d: 'x' }, 'x']) {
+    assert.deepStrictEqual(extractXhsComments(JSON.stringify({ v: 1, t: 4, b })), []);
+  }
+});
+
 test('parser ignores non-comment data and garbage', () => {
   assert.deepStrictEqual(extractComments(JSON.stringify({ gift: { name: '玫瑰', count: 1 } })), []);
   assert.deepStrictEqual(extractComments('not json'), []);
