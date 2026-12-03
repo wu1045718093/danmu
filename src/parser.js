@@ -69,10 +69,10 @@ function walk(node, out, depth) {
 }
 
 // 小红书 live IM frames look like {"v":1,"t":4,"b":{"d":{"b":[{"d":"<base64 JSON>"}]}}}.
-// Each base64 item decodes to {customData: "<JSON>"}; only customData.type === 'text' is a viewer comment
-// (others: audience_join_v2, refresh, gifts, likes, banners...).
-// Returns null when the text is not in this format, otherwise the comments found (possibly none).
-function extractXhsComments(text) {
+// Each base64 item decodes to {customData: "<JSON>"}; customData.type === 'text' is a viewer comment and
+// audience_join* is a viewer entering (others: refresh, gifts, likes, banners...).
+// Returns null when the text is not in this format, otherwise the comments and joins found (possibly none).
+function extractXhs(text) {
   let frame;
   try {
     frame = JSON.parse(text);
@@ -80,7 +80,8 @@ function extractXhsComments(text) {
     return null;
   }
   if (!isObj(frame) || typeof frame.v !== 'number' || typeof frame.t !== 'number') return null;
-  const out = [];
+  const comments = [];
+  const joins = [];
   for (const item of frame.b?.d?.b || []) {
     let msg;
     let custom;
@@ -90,21 +91,38 @@ function extractXhsComments(text) {
     } catch {
       continue;
     }
-    if (!isObj(custom) || custom.type !== 'text') continue;
-    const nickname = custom.profile?.nickname;
-    const content = custom.desc;
-    if (typeof nickname !== 'string' || typeof content !== 'string' || !content.trim()) continue;
-    const id = custom.commentId ?? msg.msgId;
-    out.push({
-      nickname,
-      userId: custom.profile.user_id != null ? String(custom.profile.user_id) : null,
-      content,
-      msgId: id != null ? String(id) : null,
-      time: custom.current_time ?? msg.ts ?? null,
-    });
+    if (!isObj(custom)) continue;
+    if (custom.type === 'text') {
+      const nickname = custom.profile?.nickname;
+      const content = custom.desc;
+      if (typeof nickname !== 'string' || typeof content !== 'string' || !content.trim()) continue;
+      const id = custom.commentId ?? msg.msgId;
+      comments.push({
+        nickname,
+        userId: custom.profile.user_id != null ? String(custom.profile.user_id) : null,
+        content,
+        msgId: id != null ? String(id) : null,
+        time: custom.current_time ?? msg.ts ?? null,
+      });
+    } else if (typeof custom.type === 'string' && custom.type.startsWith('audience_join')) {
+      const p = [custom.profile, custom.user, custom.user_info, custom.data?.profile, custom.data, custom].find(
+        (x) => isObj(x) && pickStr(x, NICK_KEYS),
+      );
+      if (!p) continue;
+      const idOf = (v) => (v != null && String(v).trim() ? String(v).trim() : null);
+      // raw is kept so the debug log can show the real message layout.
+      joins.push({
+        nickname: pickStr(p, NICK_KEYS),
+        userId: idOf(p.user_id ?? p.userId ?? p.uid),
+        redId: idOf(p.red_id ?? p.redId),
+        raw: custom,
+      });
+    }
   }
-  return out;
+  return { comments, joins };
 }
+
+const extractXhsComments = (text) => extractXhs(text)?.comments ?? null;
 
 function extractComments(text) {
   let data;
@@ -125,4 +143,4 @@ function extractComments(text) {
   return out;
 }
 
-module.exports = { extractComments, extractXhsComments };
+module.exports = { extractComments, extractXhs, extractXhsComments };

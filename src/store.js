@@ -31,6 +31,13 @@ const DEFAULTS = {
   templates: kit.defaultTemplates(),
   activeTemplateId: 'tpl-58',
   debug: false,
+  orders: { enabled: false, url: '', refreshSeconds: 60 },
+  fans: {
+    colors: '玫瑰金,香槟金,白金,金,银,黑,白,红,粉,蓝,绿,紫,黄',
+    styles: '素圈,钻戒,对戒,开口,排钻,珍珠,编织,镶嵌,复古,简约',
+    levelHigh: 500,
+    levelMid: 200,
+  },
 };
 
 const file = () => path.join(app.getPath('userData'), 'config.json');
@@ -99,6 +106,9 @@ function sanitize(input) {
   const round = c.round || {};
   const antiDup = c.antiDup || {};
   const seq = c.seq || {};
+  const orders = c.orders || {};
+  const fans = c.fans || {};
+  const levelHigh = num(fans.levelHigh, 0, 99999999, DEFAULTS.fans.levelHigh);
   const min = num(range.min, 0, 99999999, DEFAULTS.claim.range.min);
   const rooms = (Array.isArray(c.rooms) ? c.rooms : [])
     .filter((r) => r && /^https?:\/\//.test(String(r.url)))
@@ -145,6 +155,17 @@ function sanitize(input) {
     templates,
     activeTemplateId: templates.some((t) => t.id === c.activeTemplateId) ? c.activeTemplateId : templates[0].id,
     debug: !!c.debug,
+    orders: {
+      enabled: !!orders.enabled,
+      url: /^https?:\/\//.test(String(orders.url)) ? str(orders.url, 2000) : '',
+      refreshSeconds: clamp(orders.refreshSeconds, 30, 3600, DEFAULTS.orders.refreshSeconds),
+    },
+    fans: {
+      colors: str(fans.colors ?? DEFAULTS.fans.colors, 500),
+      styles: str(fans.styles ?? DEFAULTS.fans.styles, 500),
+      levelHigh,
+      levelMid: Math.min(levelHigh, num(fans.levelMid, 0, 99999999, DEFAULTS.fans.levelMid)),
+    },
   };
 }
 

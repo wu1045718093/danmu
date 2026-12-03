@@ -111,4 +111,4 @@ function matchComment(content, config) {
   return null;
 }
 
-module.exports = { matchComment, matchClaim, normalize, CLAIM_FORMATS };
+module.exports = { matchComment, matchClaim, normalize, splitList, CLAIM_FORMATS };

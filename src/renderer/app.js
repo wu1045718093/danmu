@@ -305,7 +305,9 @@ function showPage(name) {
   $('#page-print').classList.toggle('hidden', name !== 'print');
   $('#editor').classList.toggle('hidden', name !== 'template');
   $('#page-settings').classList.toggle('hidden', name !== 'settings');
+  $('#page-fans').classList.toggle('hidden', name !== 'fans');
   if (name === 'template') openTemplateEditor();
+  if (name === 'fans') FansPage.refresh();
 }
 
 /* ---------- comment table ---------- */
@@ -433,6 +435,7 @@ function onStatus(s) {
   $('#rb-printed').classList.toggle('full', !!s.round.limit && s.round.printed >= s.round.limit);
   $('#rb-limit').textContent = s.round.limit || '不限';
   $('#rb-next').textContent = s.round.nextAt ? `${Math.max(0, Math.ceil((s.round.nextAt - Date.now()) / 1000))} 秒后自动下一轮` : '';
+  FansPage.onStatus(s.orders);
 }
 
 /* ---------- wiring ---------- */
@@ -580,6 +583,7 @@ async function init() {
   bindSettings();
   renderRules();
   bindActions();
+  FansPage.init();
   renderTable();
   await loadPrinters();
   api.onComment(addComment);

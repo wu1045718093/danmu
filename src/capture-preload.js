@@ -1,5 +1,6 @@
 // Runs inside the 小红书 page. Watches newly added DOM nodes for comment items and
-// reports {nickname, content} to the main process. Entry, gift, like and other notices are skipped.
+// reports {nickname, content} to the main process. Entry notices are reported separately as joins;
+// gift, like and other notices are skipped.
 const { ipcRenderer } = require('electron');
 
 // 小红书 web live page: a real comment is
@@ -7,6 +8,8 @@ const { ipcRenderer } = require('electron');
 // while notices ("xx 来了", folded interaction bar in .enter-msgs) have no span.content.
 const XHS_ITEM = '.msg-item';
 const XHS_SKIP = '.enter-msgs, .folded-interaction-bar';
+const XHS_ENTER = '.enter-msgs';
+const ENTER_TEXT = /^(.{1,40}?)\s*(?:来了|进入了?直播间)/;
 
 const CLASS_HINT = /comment|chat|message|msg|barrage|danmu/i;
 const HINT_SELECTOR = ['comment', 'chat', 'message', 'msg', 'barrage', 'danmu'].map((h) => `[class*="${h}"]`).join(',');
@@ -61,6 +64,18 @@ function parseHeuristic(el) {
   return { nickname, content };
 }
 
+// The entry notice may be a new node or the same node with its text replaced, so remember the last text per node.
+const lastEnterText = new WeakMap();
+function scanEnter(node) {
+  const el = node.nodeType === 1 ? node : node.parentElement;
+  if (!el || !el.closest(XHS_ENTER)) return;
+  const t = text(el);
+  if (!t || lastEnterText.get(el) === t) return;
+  lastEnterText.set(el, t);
+  const m = t.match(ENTER_TEXT);
+  if (m) ipcRenderer.send('capture:join', { nickname: m[1].trim() });
+}
+
 const isXhsPage = () => !!document.querySelector(`${XHS_ITEM}, .chat-area`);
 
 // Picks how to read items: user selectors first, then the known 小红书 markup, then a generic guess.
@@ -104,9 +119,14 @@ window.addEventListener('DOMContentLoaded', async () => {
   }, 5000);
   new MutationObserver((mutations) => {
     for (const m of mutations) {
+      if (m.type === 'characterData') {
+        scanEnter(m.target);
+        continue;
+      }
       for (const node of m.addedNodes) {
         if (node.nodeType === 1) scan(node, sel);
+        scanEnter(node);
       }
     }
-  }).observe(document.body, { childList: true, subtree: true });
+  }).observe(document.body, { childList: true, subtree: true, characterData: true });
 });

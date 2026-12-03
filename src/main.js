@@ -4,11 +4,18 @@ const fs = require('fs');
 const zlib = require('zlib');
 const store = require('./store');
 const { matchComment } = require('./rules');
-const { extractComments, extractXhsComments } = require('./parser');
+const { extractComments, extractXhs } = require('./parser');
+const { extractOrders } = require('./orders');
+const { createFanStore, profile } = require('./fans');
 const printer = require('./printer');
 
 let mainWin = null;
 let liveWin = null;
+let orderWin = null;
+let orderTimer = null;
+let fanStore = null;
+const orderStats = { lastSyncAt: 0, seen: 0 };
+const recentJoins = new Map();
 let openedUrl = '';
 let liveEnded = false;
 let config = null;
@@ -56,6 +63,7 @@ function pushStatus() {
     round: { batch: round.batch, printed: round.printed, limit: roundLimit(), nextAt: round.nextAt },
     page: liveWin && !liveWin.isDestroyed() ? { url: liveWin.webContents.getURL(), title: liveWin.webContents.getTitle() } : null,
     seq: config.seq.mode === 'round' ? counters.roundSeq : counters.serial,
+    orders: { ...orderStats, fans: fanStore.count() },
   });
 }
 
@@ -119,10 +127,12 @@ function printDecision(comment, buyer) {
   return 'queued';
 }
 
-function debugLog(kind, data) {
+function debugLog(kind, data, max = 4000) {
   if (!config.debug) return;
-  fs.appendFile(debugLogPath(), `${new Date().toISOString()} [${kind}] ${String(data).slice(0, 4000)}\n`, () => {});
+  fs.appendFile(debugLogPath(), `${new Date().toISOString()} [${kind}] ${String(data).slice(0, max)}\n`, () => {});
 }
+
+const maskPhones = (s) => s.replace(/(?<!\d)(1[3-9]\d)\d{4}(\d{4})(?!\d)/g, '$1****$2');
 
 // Strip the Electron/app tokens so 小红书 serves the normal desktop web page.
 function browserUserAgent() {
@@ -229,12 +239,39 @@ function onComment(c) {
   if (comment.printStatus === 'queued') queuePrint(comment);
 }
 
+// Shows the fan card when a viewer with saved orders enters; each fan is announced at most once per 10 minutes.
+// Returns whether a fan was found, so the 模拟进场 button can say when nobody matched.
+function onJoin(j) {
+  const isTest = j.source === 'test';
+  if (!isTest) {
+    if (!listening) return false;
+    const mode = config.sourceMode;
+    if (mode === 'net' && j.source === 'dom') return false;
+    if (mode === 'dom' && j.source === 'net') return false;
+    if (mode === 'auto' && j.source === 'dom' && Date.now() - lastNetCommentAt < 60000) return false;
+  }
+  const nickname = String(j.nickname || '').trim().slice(0, 100);
+  const fan = fanStore.find({ userId: j.userId, redId: j.redId, nickname });
+  if (!fan) return false;
+  const now = Date.now();
+  prune(recentJoins, 600000, now);
+  if (!isTest && recentJoins.has(fan.id)) return true;
+  recentJoins.delete(fan.id);
+  recentJoins.set(fan.id, now);
+  send('fan-enter', { ...profile(fan, config.fans), enteredAt: now, test: isTest });
+  return true;
+}
+
 function ingestText(text) {
-  const xhs = extractXhsComments(text);
+  const xhs = extractXhs(text);
   // Any 小红书 IM frame (comments, joins, heartbeats) proves the network feed is alive, so the
   // page comment list is not needed as a fallback.
   if (xhs) lastNetCommentAt = Date.now();
-  for (const c of xhs || extractComments(text)) onComment({ ...c, source: 'net' });
+  for (const c of xhs?.comments || extractComments(text)) onComment({ ...c, source: 'net' });
+  for (const { raw, ...j } of xhs?.joins || []) {
+    debugLog('join', JSON.stringify(raw));
+    onJoin({ ...j, source: 'net' });
+  }
 }
 
 function decodeBinary(buf) {
@@ -259,7 +296,7 @@ function handleWsFrame(resp) {
   if (text) ingestText(text);
 }
 
-function attachDebugger(wc) {
+function attachDebugger(wc, onMessage) {
   const dbg = wc.debugger;
   try {
     dbg.attach('1.3');
@@ -267,10 +304,80 @@ function attachDebugger(wc) {
     console.error('debugger attach failed', err);
     return;
   }
-  dbg.on('message', (_e, method, params) => {
-    if (method === 'Network.webSocketFrameReceived') handleWsFrame(params.response);
-  });
+  dbg.on('message', (_e, method, params) => onMessage(method, params, dbg));
   dbg.sendCommand('Network.enable').catch((err) => console.error('Network.enable failed', err));
+}
+
+function onOrderResponse(url, text) {
+  const list = extractOrders(text);
+  if (list.length || /order|package|trade/i.test(url)) debugLog(`order ${url}`, maskPhones(text), 20000);
+  if (!list.length) return;
+  orderStats.lastSyncAt = Date.now();
+  orderStats.seen += list.length;
+  if (fanStore.addOrders(list)) send('fans-updated');
+}
+
+// Reads JSON responses from 小红书 hosts once they finish loading and looks for orders in them.
+function watchOrderResponses(wc) {
+  const pending = new Map();
+  attachDebugger(wc, (method, params, dbg) => {
+    if (method === 'Network.responseReceived') {
+      const { url, mimeType } = params.response;
+      if (/json/i.test(mimeType) && isXhsUrl(url)) pending.set(params.requestId, url);
+    } else if (method === 'Network.loadingFinished' && pending.has(params.requestId)) {
+      const url = pending.get(params.requestId);
+      pending.delete(params.requestId);
+      dbg
+        .sendCommand('Network.getResponseBody', { requestId: params.requestId })
+        .then(({ body, base64Encoded }) => onOrderResponse(url, base64Encoded ? Buffer.from(body, 'base64').toString('utf8') : body))
+        .catch(() => {});
+    } else if (method === 'Network.loadingFailed') {
+      pending.delete(params.requestId);
+    }
+  });
+}
+
+function createOrderWindow() {
+  orderWin = new BrowserWindow({
+    width: 1280,
+    height: 860,
+    title: '千帆订单（在此登录并打开订单管理）',
+    autoHideMenuBar: true,
+    show: false,
+    webPreferences: { partition: 'persist:xhs', contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false },
+  });
+  const wc = orderWin.webContents;
+  wc.setUserAgent(browserUserAgent());
+  wc.setWindowOpenHandler(({ url }) => {
+    if (isXhsUrl(url)) wc.loadURL(url);
+    else if (/^https?:/.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  watchOrderResponses(wc);
+  orderWin.on('close', (e) => {
+    e.preventDefault();
+    orderWin.hide();
+  });
+  orderWin.on('closed', () => {
+    orderWin = null;
+  });
+}
+
+function loadOrderPage(url = config.orders.url) {
+  if (!orderWin || orderWin.isDestroyed()) createOrderWindow();
+  orderWin.loadURL(url).catch((err) => {
+    if (!/ERR_ABORTED/.test(err.message)) send('error', `打开订单页面失败：${err.message}`);
+  });
+}
+
+// Reloads the saved order page on a timer, but not while the user has the window open in front of them.
+function scheduleOrders() {
+  clearTimeout(orderTimer);
+  if (!config.orders.enabled || !config.orders.url) return;
+  orderTimer = setTimeout(() => {
+    if (!orderWin || orderWin.isDestroyed() || !orderWin.isVisible()) loadOrderPage();
+    scheduleOrders();
+  }, config.orders.refreshSeconds * 1000);
 }
 
 function createLiveWindow() {
@@ -301,7 +408,9 @@ function createLiveWindow() {
     else if (/^https?:/.test(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
-  attachDebugger(wc);
+  attachDebugger(wc, (method, params) => {
+    if (method === 'Network.webSocketFrameReceived') handleWsFrame(params.response);
+  });
   wc.on('render-process-gone', (_e, details) => send('error', `直播页面崩溃（${details.reason}），请重新开始监听`));
   // The 小红书 page may call window.close(); hide instead so capture keeps running.
   liveWin.on('close', (e) => {
@@ -376,6 +485,7 @@ function createMainWindow() {
   mainWin.on('closed', () => {
     mainWin = null;
     if (liveWin && !liveWin.isDestroyed()) liveWin.destroy();
+    if (orderWin && !orderWin.isDestroyed()) orderWin.destroy();
   });
 }
 
@@ -383,12 +493,38 @@ function registerIpc() {
   ipcMain.handle('config:get', () => config);
   ipcMain.handle('config:save', (_e, next) => {
     const prev = config.round;
+    const prevOrders = config.orders;
     config = store.sanitize(next);
     store.save(config);
     if (prev.quickEnabled !== config.round.quickEnabled || prev.quickSeconds !== config.round.quickSeconds) scheduleQuick();
+    if (JSON.stringify(prevOrders) !== JSON.stringify(config.orders)) {
+      if (config.orders.enabled && config.orders.url && !prevOrders.enabled) loadOrderPage();
+      scheduleOrders();
+    }
     pushStatus();
     return config;
   });
+  ipcMain.handle('fans:list', (_e, query) => fanStore.list(String(query || '').slice(0, 100), config.fans));
+  ipcMain.handle('orders:open', () => {
+    if (!orderWin || orderWin.isDestroyed() || !orderWin.webContents.getURL()) loadOrderPage(config.orders.url || 'https://ark.xiaohongshu.com/');
+    orderWin.show();
+    orderWin.focus();
+  });
+  ipcMain.handle('orders:save-page', () => {
+    const url = orderWin && !orderWin.isDestroyed() ? orderWin.webContents.getURL() : '';
+    if (!isXhsUrl(url)) throw new Error('订单窗口没有打开千帆页面，请先点“打开千帆订单页”');
+    config = store.sanitize({ ...config, orders: { ...config.orders, url, enabled: true } });
+    store.save(config);
+    scheduleOrders();
+    pushStatus();
+    return config.orders;
+  });
+  ipcMain.handle('orders:sync', () => {
+    if (!config.orders.url) throw new Error('还没有保存订单页面');
+    loadOrderPage();
+    scheduleOrders();
+  });
+  ipcMain.handle('join:simulate', (_e, j) => onJoin({ nickname: j?.nickname, source: 'test' }));
   ipcMain.handle('round:next', () => nextRound());
   ipcMain.handle('seq:reset', () => {
     resetSeq();
@@ -457,6 +593,12 @@ function registerIpc() {
       onComment({ nickname: c?.nickname, content: c?.content, source: 'dom' });
     }
   });
+  ipcMain.on('capture:join', (e, j) => {
+    if (liveWin && !liveWin.isDestroyed() && e.sender === liveWin.webContents) {
+      debugLog('dom join', JSON.stringify(j));
+      onJoin({ nickname: j?.nickname, source: 'dom' });
+    }
+  });
 }
 
 if (!app.requestSingleInstanceLock()) {
@@ -471,10 +613,14 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     config = store.load();
     counters = store.loadState();
+    fanStore = createFanStore(path.join(app.getPath('userData'), 'fans.json'));
     round = newRound(counters.batch);
     registerIpc();
     createMainWindow();
+    if (config.orders.enabled && config.orders.url) loadOrderPage();
+    scheduleOrders();
     setInterval(pushStatus, 1000);
   });
+  app.on('before-quit', () => fanStore?.flush());
   app.on('window-all-closed', () => app.quit());
 }

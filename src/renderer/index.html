@@ -18,6 +18,10 @@
           <svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" /></svg>
           <span>打印模板</span>
         </button>
+        <button class="nav" data-page="fans">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>
+          <span>粉丝档案</span>
+        </button>
         <button class="nav" data-page="settings">
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1" /></svg>
           <span>系统设置</span>
@@ -250,6 +254,88 @@
           </div>
         </section>
 
+        <!-- 粉丝档案 -->
+        <section id="page-fans" class="page hidden">
+          <div class="crumb"><span>粉丝档案</span></div>
+          <div class="settings-grid">
+            <div class="card">
+              <h4>千帆订单同步</h4>
+              <label class="row"><input type="checkbox" data-bind="orders.enabled" /> 自动同步订单，每
+                <input type="number" class="num" min="30" max="3600" data-bind="orders.refreshSeconds" /> 秒刷新一次订单页面</label>
+              <div class="row"><span>订单页面</span><span id="ord-url" class="muted ellipsis">未保存</span></div>
+              <div class="row">
+                <button id="btn-ord-open" class="small">打开千帆订单页</button>
+                <button id="btn-ord-save" class="small">保存当前页为订单页</button>
+                <button id="btn-ord-sync" class="small primary">立即同步</button>
+              </div>
+              <p id="ord-status" class="muted"></p>
+              <p class="muted">第一次使用：点“打开千帆订单页”，在弹出的窗口里登录千帆，进入“订单管理”列表，再点“保存当前页为订单页”。之后软件会在后台定时刷新这个页面，读到的订单记入粉丝档案。</p>
+            </div>
+            <div id="fan-prefs" class="card">
+              <h4>喜好识别</h4>
+              <label class="row">颜色词 <input type="text" data-bind="fans.colors" /></label>
+              <label class="row">款式词 <input type="text" data-bind="fans.styles" /></label>
+              <label class="row">平均单价 ≥ <input type="number" class="num wide" min="0" data-bind="fans.levelHigh" /> 元为消费高，≥
+                <input type="number" class="num wide" min="0" data-bind="fans.levelMid" /> 元为消费中</label>
+              <p class="muted">颜色和款式从商品名、规格和买家备注里按这些词识别，多个词用逗号隔开。圈口从买家备注里识别，例如“圈口12”“13号圈”。</p>
+            </div>
+          </div>
+
+          <div class="list-head">
+            <h3>最近进场</h3>
+            <span class="muted">本次运行期间进入直播间的老粉丝，关闭软件后清空</span>
+            <form id="sim-join" class="sim">
+              <input id="sim-join-nick" type="text" placeholder="有订单的粉丝昵称" />
+              <button type="submit" class="small">模拟进场</button>
+            </form>
+          </div>
+          <div class="table-wrap join-wrap">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th class="w-time">进场时间</th>
+                  <th class="w-nick">昵称</th>
+                  <th class="w-level">档位</th>
+                  <th>消费</th>
+                  <th>颜色</th>
+                  <th>款式</th>
+                  <th class="w-ring">圈口</th>
+                </tr>
+              </thead>
+              <tbody id="join-rows"></tbody>
+            </table>
+            <div id="join-empty" class="empty">还没有老粉丝进场</div>
+          </div>
+
+          <div class="list-head">
+            <h3>粉丝列表</h3>
+            <span id="fan-count" class="muted"></span>
+            <div class="sim">
+              <input id="fan-q" type="text" placeholder="搜索昵称或小红书号" />
+              <button id="btn-fan-q" class="small primary">查 询</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th class="w-nick">昵称 / 小红书号</th>
+                  <th class="w-count">订单数</th>
+                  <th>累计 / 单均</th>
+                  <th class="w-level">档位</th>
+                  <th>颜色</th>
+                  <th>款式</th>
+                  <th class="w-ring">圈口</th>
+                  <th>最近购买</th>
+                  <th class="w-time">最近下单</th>
+                </tr>
+              </thead>
+              <tbody id="fan-rows"></tbody>
+            </table>
+            <div id="fan-empty" class="empty">还没有订单记录</div>
+          </div>
+        </section>
+
         <!-- 系统设置 -->
         <section id="page-settings" class="page hidden">
           <div class="crumb"><span>系统设置</span></div>
@@ -290,8 +376,10 @@
       </div>
     </div>
     <div id="toast" class="toast hidden"></div>
+    <div id="fan-cards" class="fan-cards"></div>
     <script src="template.js"></script>
     <script src="editor.js"></script>
+    <script src="fans.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

@@ -177,6 +177,28 @@ button.danger:hover { opacity: 0.9; color: #fff; }
 .settings-grid .row { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 .settings-grid .row input[type="text"], .settings-grid .row select { flex: 1; }
 
+/* fans page */
+.settings-grid .row .ellipsis { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.join-wrap { flex: none; height: 200px; min-height: 0; }
+.w-level { width: 80px; } .w-count { width: 70px; } .w-ring { width: 90px; }
+.table td.nick .muted { font-size: 11px; }
+.tag.lv-hi { background: #ffece8; color: var(--red); }
+.tag.lv-mid { background: #fff7e8; color: var(--orange); }
+.tag.lv-lo { background: var(--fill); color: var(--ink2); }
+
+/* fan cards: shown on every page when a known buyer enters */
+.fan-cards { position: fixed; top: 46px; right: 20px; z-index: 35; display: flex; flex-direction: column; gap: 10px; width: 320px; pointer-events: none; }
+.fan-card {
+  pointer-events: auto; background: #fff; border: 1px solid var(--line); border-left: 4px solid var(--blue); border-radius: 4px;
+  padding: 10px 14px 12px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15); line-height: 1.7;
+}
+.fc-title { display: flex; justify-content: space-between; align-items: center; color: var(--blue); }
+.fc-close { cursor: pointer; color: var(--muted); font-size: 16px; line-height: 1; }
+.fc-close:hover { color: var(--ink); }
+.fc-head { display: flex; align-items: center; gap: 8px; margin: 2px 0 4px; }
+.fc-head b { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fc-row { display: grid; grid-template-columns: 56px 1fr; gap: 6px; word-break: break-all; }
+
 /* modal + toast */
 .modal { position: fixed; inset: 0; z-index: 30; background: rgba(29, 33, 41, 0.4); display: flex; align-items: center; justify-content: center; }
 .modal-box { width: 420px; background: #fff; border-radius: 4px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15); }
