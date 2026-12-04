@@ -1,7 +1,7 @@
 {
   "name": "xhs-danmu-printer",
   "productName": "弹幕打单助手",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "小红书直播弹幕规则匹配与小票打印",
   "main": "src/main.js",
   "scripts": {
@@ -13,6 +13,8 @@
   "build": {
     "appId": "local.xhs.danmuprinter",
     "productName": "弹幕打单助手",
+    "electronLanguages": ["zh-CN", "zh_CN", "en-US", "en"],
+    "compression": "maximum",
     "files": [
       "src/**/*",
       "package.json"
