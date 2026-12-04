@@ -264,9 +264,9 @@ function onJoin(j) {
 
 function ingestText(text) {
   const xhs = extractXhs(text);
-  // Any 小红书 IM frame (comments, joins, heartbeats) proves the network feed is alive, so the
-  // page comment list is not needed as a fallback.
-  if (xhs) lastNetCommentAt = Date.now();
+  // Only comments parsed from the network (onComment sets lastNetCommentAt) switch off the page-list
+  // fallback; frames that parse to nothing must not, or a changed frame layout silences both sources.
+  if (xhs && config.debug && !Array.isArray(JSON.parse(text).b?.d?.b)) debugLog('frame non-array', text);
   for (const c of xhs?.comments || extractComments(text)) onComment({ ...c, source: 'net' });
   for (const { raw, ...j } of xhs?.joins || []) {
     debugLog('join', JSON.stringify(raw));

@@ -72,6 +72,13 @@ function walk(node, out, depth) {
 // Each base64 item decodes to {customData: "<JSON>"}; customData.type === 'text' is a viewer comment and
 // audience_join* is a viewer entering (others: refresh, gifts, likes, banners...).
 // Returns null when the text is not in this format, otherwise the comments and joins found (possibly none).
+// The item list is usually an array, but some frames carry a single item object or an index-keyed object.
+function frameItems(items) {
+  if (Array.isArray(items)) return items;
+  if (!isObj(items)) return [];
+  return typeof items.d === 'string' ? [items] : Object.values(items).filter(isObj);
+}
+
 function extractXhs(text) {
   let frame;
   try {
@@ -82,9 +89,7 @@ function extractXhs(text) {
   if (!isObj(frame) || typeof frame.v !== 'number' || typeof frame.t !== 'number') return null;
   const comments = [];
   const joins = [];
-  // Some frames carry an object here instead of a list.
-  const items = frame.b?.d?.b;
-  for (const item of Array.isArray(items) ? items : []) {
+  for (const item of frameItems(frame.b?.d?.b)) {
     let msg;
     let custom;
     try {

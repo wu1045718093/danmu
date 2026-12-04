@@ -123,6 +123,19 @@ test('小红书 frames whose item list is not an array are ignored, not thrown o
   }
 });
 
+test('小红书 frames carrying a single item or an index-keyed object still yield comments', () => {
+  const list = JSON.parse(
+    xhsFrame(
+      { type: 'text', desc: '扣1', commentId: 'a', profile: { nickname: '甲', user_id: 'u1' } },
+      { type: 'text', desc: '扣2', commentId: 'b', profile: { nickname: '乙', user_id: 'u2' } },
+    ),
+  );
+  const items = list.b.d.b;
+  const withItems = (b) => JSON.stringify({ ...list, b: { d: { ...list.b.d, b } } });
+  assert.deepStrictEqual(extractXhsComments(withItems(items[0])).map((c) => c.content), ['扣1']);
+  assert.deepStrictEqual(extractXhsComments(withItems({ 0: items[0], 1: items[1] })).map((c) => c.content), ['扣1', '扣2']);
+});
+
 test('parser ignores non-comment data and garbage', () => {
   assert.deepStrictEqual(extractComments(JSON.stringify({ gift: { name: '玫瑰', count: 1 } })), []);
   assert.deepStrictEqual(extractComments('not json'), []);
